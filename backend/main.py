@@ -21,6 +21,7 @@ from backend.vectorizer import (
     build_rounded_frame_polygon,
     detect_and_bridge_islands,
     encode_quantized_preview_b64,
+    extract_presimplified_colors,
     load_and_preprocess_image,
     mask_to_shapely_mm,
     quantize_colors_lab,
@@ -64,6 +65,8 @@ async def analyze_image_endpoint(
     image_id: Optional[str] = Form(None),
     num_colors: int = Form(5),
     blur_strength: int = Form(2),
+    skip_simplification: bool = Form(False),
+    color_tolerance: float = Form(22.0),
 ):
     if file is not None:
         image_bytes = await file.read()
@@ -76,8 +79,13 @@ async def analyze_image_endpoint(
     else:
         raise HTTPException(status_code=400, detail="Debes subir una imagen o proveer un image_id válido")
 
-    bgr, orig_w, orig_h = load_and_preprocess_image(image_bytes, blur_strength=blur_strength)
-    labels_2d, clusters = quantize_colors_lab(bgr, num_colors=num_colors)
+    if skip_simplification:
+        bgr, orig_w, orig_h = load_and_preprocess_image(image_bytes, blur_strength=0)
+        labels_2d, clusters = extract_presimplified_colors(bgr, tolerance_lab=color_tolerance)
+    else:
+        bgr, orig_w, orig_h = load_and_preprocess_image(image_bytes, blur_strength=blur_strength)
+        labels_2d, clusters = quantize_colors_lab(bgr, num_colors=num_colors)
+
     preview_b64 = encode_quantized_preview_b64(labels_2d, clusters)
 
     # Guardar resultado de cuantización en caché
@@ -86,8 +94,9 @@ async def analyze_image_endpoint(
         "clusters": clusters,
         "orig_w": orig_w,
         "orig_h": orig_h,
-        "num_colors": num_colors,
-        "blur_strength": blur_strength,
+        "num_colors": len(clusters),
+        "blur_strength": 0 if skip_simplification else blur_strength,
+        "skip_simplification": skip_simplification,
     })
 
     return JSONResponse({

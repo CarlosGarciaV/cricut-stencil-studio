@@ -116,3 +116,70 @@ def test_end_to_end_sample_tree():
         names = zf.namelist()
         assert "LEEME_CRICUT.txt" in names
         assert len([n for n in names if n.endswith(".svg")]) == 5
+
+
+def test_presimplified_exact_png():
+    import numpy as np
+    from PIL import Image
+
+    # Crear PNG plano de 4 colores exactos (sin anti-aliasing)
+    arr = np.zeros((120, 120, 3), dtype=np.uint8)
+    arr[:, :] = (255, 255, 255)          # Blanco
+    arr[10:55, 10:55] = (231, 76, 60)    # Rojo #E74C3C
+    arr[10:55, 65:110] = (41, 128, 185)  # Azul #2980B9
+    arr[65:110, 10:110] = (39, 174, 96)  # Verde #27AE60
+
+    buf = io.BytesIO()
+    Image.fromarray(arr, mode="RGB").save(buf, format="PNG")
+    buf.seek(0)
+
+    res = client.post(
+        "/api/analyze",
+        files={"file": ("flat.png", buf, "image/png")},
+        data={"skip_simplification": "true"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    detected_hexes = {c["hex"] for c in data["palette"]}
+    assert detected_hexes == {"#FFFFFF", "#E74C3C", "#2980B9", "#27AE60"}
+
+    layers_cfg = [
+        {"cluster_ids": [c["id"]], "hex": c["hex"], "enabled": True}
+        for c in data["palette"]
+    ]
+    gen_res = client.post(
+        "/api/generate",
+        data={
+            "image_id": data["image_id"],
+            "layers_config": json.dumps(layers_cfg),
+            "layer_mode": "knockout",
+            "art_width_mm": "120.0",
+            "margin_mm": "10.0",
+        },
+    )
+    assert gen_res.status_code == 200
+    gen_data = gen_res.json()
+    assert len(gen_data["layers"]) == 4
+    for layer in gen_data["layers"]:
+        _assert_cricut_svg_compliant(
+            layer["svg"],
+            expected_w_mm=gen_data["total_w_mm"],
+            expected_h_mm=gen_data["total_h_mm"],
+        )
+
+
+def test_presimplified_sample_jpg():
+    sample_path = Path(__file__).resolve().parent.parent / "samples" / "arbol_flores.jpg"
+    assert sample_path.exists()
+
+    with open(sample_path, "rb") as f:
+        res = client.post(
+            "/api/analyze",
+            files={"file": ("arbol_flores.jpg", f, "image/jpeg")},
+            data={"skip_simplification": "true", "color_tolerance": "22.0"},
+        )
+    assert res.status_code == 200
+    data = res.json()
+    # Debe detectar una paleta limpia (entre 4 y 10 colores) sin explotar por compresión JPG
+    assert 4 <= len(data["palette"]) <= 10
+

@@ -308,24 +308,45 @@
           <input id="fileInput" type="file" accept="image/*" hidden />
         </div>
         <button id="loadSampleBtn" type="button">Probar con Árbol con Flores (Ejemplo)</button>
+        <div>
+          <label style="font-size:12px; color:var(--muted);">Tipo de imagen / flujo</label>
+          <select id="inputMode">
+            <option value="simplify">Simplificar colores (para fotos)</option>
+            <option value="presimplified">Imagen ya simplificada (ir directo a capas)</option>
+          </select>
+        </div>
       </div>
 
       <!-- 2. Cuantización -->
       <div class="section">
-        <p class="section-title">2. Simplificación de Colores</p>
-        <div>
-          <div class="row">
-            <label for="numColors">Cantidad de colores</label>
-            <span id="numColorsVal" class="val">5</span>
+        <p id="section2Title" class="section-title">2. Simplificación de Colores</p>
+        <div id="simplifyControls" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <div class="row">
+              <label for="numColors">Cantidad de colores</label>
+              <span id="numColorsVal" class="val">5</span>
+            </div>
+            <input id="numColors" type="range" min="2" max="12" value="5" />
           </div>
-          <input id="numColors" type="range" min="2" max="12" value="5" />
+          <div>
+            <div class="row">
+              <label for="blurStrength">Suavizado de foto</label>
+              <span id="blurStrengthVal" class="val">2</span>
+            </div>
+            <input id="blurStrength" type="range" min="0" max="5" value="2" />
+          </div>
         </div>
-        <div>
-          <div class="row">
-            <label for="blurStrength">Suavizado de foto</label>
-            <span id="blurStrengthVal" class="val">2</span>
+        <div id="presimplifiedControls" style="display:none; flex-direction:column; gap:8px;">
+          <div style="font-size:11px; color:var(--muted);">
+            Salta la simplificación K-Means y detecta los colores planos existentes directamente.
           </div>
-          <input id="blurStrength" type="range" min="0" max="5" value="2" />
+          <div>
+            <div class="row">
+              <label for="colorTolerance">Tolerancia fusión (JPG/bordes)</label>
+              <span id="colorToleranceVal" class="val">22</span>
+            </div>
+            <input id="colorTolerance" type="range" min="5" max="40" step="1" value="22" />
+          </div>
         </div>
         <button id="reanalyzeBtn" type="button" disabled>Re-analizar Colores</button>
       </div>
@@ -452,7 +473,27 @@
     // Sliders
     $("numColors").addEventListener("input", (e) => $("numColorsVal").textContent = e.target.value);
     $("blurStrength").addEventListener("input", (e) => $("blurStrengthVal").textContent = e.target.value);
+    $("colorTolerance").addEventListener("input", (e) => $("colorToleranceVal").textContent = e.target.value);
     $("smoothness").addEventListener("input", (e) => $("smoothnessVal").textContent = e.target.value);
+
+    function syncInputModeUI() {
+      const isPresimplified = $("inputMode").value === "presimplified";
+      $("simplifyControls").style.display = isPresimplified ? "none" : "flex";
+      $("presimplifiedControls").style.display = isPresimplified ? "flex" : "none";
+      $("section2Title").textContent = isPresimplified
+        ? "2. Detección Directa de Colores"
+        : "2. Simplificación de Colores";
+      $("reanalyzeBtn").textContent = isPresimplified
+        ? "Re-detectar Colores"
+        : "Re-analizar Colores";
+    }
+
+    $("inputMode").addEventListener("change", async () => {
+      syncInputModeUI();
+      if (state.imageId) {
+        await reanalyzeCurrentImage();
+      }
+    });
 
     $("sizePreset").addEventListener("change", (e) => {
       $("artWidthMm").value = e.target.value;
@@ -472,6 +513,14 @@
       if (e.target.files.length) handleFile(e.target.files[0]);
     });
 
+    function appendAnalyzeParams(form) {
+      const isPresimplified = $("inputMode").value === "presimplified";
+      form.append("num_colors", $("numColors").value);
+      form.append("blur_strength", $("blurStrength").value);
+      form.append("skip_simplification", isPresimplified ? "true" : "false");
+      form.append("color_tolerance", $("colorTolerance").value);
+    }
+
     async function handleFile(file) {
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -482,8 +531,7 @@
 
       const form = new FormData();
       form.append("file", file);
-      form.append("num_colors", $("numColors").value);
-      form.append("blur_strength", $("blurStrength").value);
+      appendAnalyzeParams(form);
       await analyzeForm(form);
     }
 
@@ -499,14 +547,15 @@
       await handleFile(file);
     });
 
-    $("reanalyzeBtn").addEventListener("click", async () => {
+    async function reanalyzeCurrentImage() {
       if (!state.imageId) return;
       const form = new FormData();
       form.append("image_id", state.imageId);
-      form.append("num_colors", $("numColors").value);
-      form.append("blur_strength", $("blurStrength").value);
+      appendAnalyzeParams(form);
       await analyzeForm(form);
-    });
+    }
+
+    $("reanalyzeBtn").addEventListener("click", reanalyzeCurrentImage);
 
     async function analyzeForm(form) {
       setStatus("Analizando colores...");

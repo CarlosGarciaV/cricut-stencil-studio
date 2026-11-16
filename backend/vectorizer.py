@@ -112,6 +112,119 @@ def quantize_colors_lab(
     return labels_2d, clusters
 
 
+def extract_presimplified_colors(
+    bgr: np.ndarray,
+    tolerance_lab: float = 22.0,
+    min_pixel_pct: float = 0.5,
+    max_colors: int = 16,
+) -> Tuple[np.ndarray, List[ColorCluster]]:
+    """
+    Extrae colores de una imagen ya simplificada sin aplicar K-Means ni suavizado previo.
+    - Si la imagen tiene <= max_colors RGB únicos exactos (p. ej. PNG plano), los usa tal cual.
+    - Si tiene más (artefactos JPG / anti-aliasing en bordes), agrupa los colores dominantes
+      dentro de `tolerance_lab` (distancia euclidiana en CIE LAB) y asigna cada píxel al más cercano.
+    """
+    h, w = bgr.shape[:2]
+    total_pixels = float(h * w)
+    flat_bgr = bgr.reshape(-1, 3)
+
+    # Intentar detección exacta primero (con límite de corte rápido en unique)
+    # Para no gastar tiempo en fotos enormes, muestreamos si unique > max_colors
+    unique_bgr, inverse, counts = np.unique(
+        flat_bgr, axis=0, return_inverse=True, return_counts=True
+    )
+
+    if len(unique_bgr) <= max_colors:
+        labels_2d = inverse.reshape(h, w)
+        clusters: List[ColorCluster] = []
+        for idx, (b, g, r) in enumerate(unique_bgr):
+            pct = (float(counts[idx]) / total_pixels) * 100.0
+            if pct < 0.01:
+                continue
+            rgb = (int(r), int(g), int(b))
+            clusters.append(
+                ColorCluster(
+                    id=idx,
+                    hex=_rgb_to_hex(rgb),
+                    rgb=rgb,
+                    area_pct=round(pct, 2),
+                    luminance=_relative_luminance(rgb),
+                )
+            )
+        clusters.sort(key=lambda c: c.luminance, reverse=True)
+        return labels_2d, clusters
+
+    # Caso JPG / anti-aliased: pre-agrupar en cubos de 8x8x8 en BGR para obtener candidatos dominantes rápido
+    quant_bgr = (flat_bgr // 8) * 8 + 4
+    q_unique, q_counts = np.unique(quant_bgr, axis=0, return_counts=True)
+    order = np.argsort(-q_counts)
+
+    # Convertir candidatos ordenados por frecuencia a LAB
+    cand_bgr_sorted = q_unique[order].astype(np.uint8).reshape(1, -1, 3)
+    cand_lab_sorted = cv2.cvtColor(cand_bgr_sorted, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    cand_bgr_list = q_unique[order]
+    cand_counts = q_counts[order]
+
+    selected_lab: List[np.ndarray] = []
+    selected_bgr: List[np.ndarray] = []
+    min_pixels = max(1, int(total_pixels * (min_pixel_pct / 100.0)))
+
+    for idx in range(len(cand_lab_sorted)):
+        if cand_counts[idx] < min_pixels and len(selected_lab) >= 2:
+            break
+        c_lab = cand_lab_sorted[idx]
+        if not selected_lab:
+            selected_lab.append(c_lab)
+            selected_bgr.append(cand_bgr_list[idx])
+        else:
+            dists = [float(np.linalg.norm(c_lab - s)) for s in selected_lab]
+            if min(dists) >= float(tolerance_lab):
+                selected_lab.append(c_lab)
+                selected_bgr.append(cand_bgr_list[idx])
+                if len(selected_lab) >= max_colors:
+                    break
+
+    # Asignar cada píxel al color dominante más cercano en CIE LAB
+    img_lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    centers_lab = np.array(selected_lab, dtype=np.float32)  # (K, 3)
+
+    # Calcular distancias por bloques para mantener memoria baja
+    k_sel = len(centers_lab)
+    labels_flat = np.empty(len(img_lab), dtype=np.int32)
+    chunk_size = 200_000
+    for start in range(0, len(img_lab), chunk_size):
+        chunk = img_lab[start : start + chunk_size]
+        diff = chunk[:, None, :] - centers_lab[None, :, :]
+        dists_sq = np.sum(diff * diff, axis=2)
+        labels_flat[start : start + chunk_size] = np.argmin(dists_sq, axis=1)
+
+    labels_2d = labels_flat.reshape(h, w)
+
+    # Recalcular color mediano real de cada grupo para fidelidad máxima
+    clusters = []
+    for idx in range(k_sel):
+        mask = labels_flat == idx
+        count = int(np.sum(mask))
+        if count == 0:
+            continue
+        median_bgr = np.median(flat_bgr[mask], axis=0)
+        b, g, r = int(median_bgr[0]), int(median_bgr[1]), int(median_bgr[2])
+        rgb = (r, g, b)
+        clusters.append(
+            ColorCluster(
+                id=idx,
+                hex=_rgb_to_hex(rgb),
+                rgb=rgb,
+                area_pct=round((count / total_pixels) * 100.0, 2),
+                luminance=_relative_luminance(rgb),
+            )
+        )
+
+    clusters.sort(key=lambda c: c.luminance, reverse=True)
+    return labels_2d, clusters
+
+
+
 def encode_quantized_preview_b64(
     labels_2d: np.ndarray,
     clusters: List[ColorCluster],
