@@ -116,14 +116,37 @@
       font-size: 12px;
     }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
-    input[type="number"], select {
+    input[type="number"], select, textarea {
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 6px;
-      padding: 5px 8px;
+      padding: 6px 8px;
       font-size: 13px;
       width: 100%;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+    .mode-switch {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .mode-btn {
+      padding: 5px 12px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
     }
     .grid-2 {
       display: grid;
@@ -292,13 +315,17 @@
       Cricut Stencil Studio
       <span class="badge">72 DPI · Escala 1:1 mm</span>
     </h1>
+    <div class="mode-switch">
+      <button id="modeImageBtn" class="mode-btn active" type="button">Imagen → Esténcil</button>
+      <button id="modeTextBtn" class="mode-btn" type="button">Texto Stencil (4 Fuentes)</button>
+    </div>
     <div style="display:flex; gap:10px; align-items:center;">
       <span id="statusMsg" class="status-msg"></span>
       <button id="downloadZipBtn" class="success" disabled>Descargar Todos (.zip)</button>
     </div>
   </header>
 
-  <div class="layout">
+  <div id="imageWorkspace" class="layout">
     <aside>
       <!-- 1. Imagen -->
       <div class="section">
@@ -450,6 +477,100 @@
         <span>2. Pulsar <strong>Desagrupar</strong> una vez</span>
         <span>3. Cambiar capa <span style="color:#58a6ff;">#2980B9</span> a <strong>Pluma (Pen)</strong></span>
         <span>4. Seleccionar todo y pulsar <strong>Adjuntar (Attach)</strong></span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modo 2: Generador de Texto Stencil (4 Tipografías G1/C1) -->
+  <div id="textWorkspace" class="layout" style="display:none;">
+    <aside>
+      <div class="section">
+        <p class="section-title">1. Tipografía Stencil</p>
+        <select id="stFontSelect">
+          <option value="tech_continua">1A. Tech Sobria · Corte Continuo</option>
+          <option value="tech_doble_puente">1B. Tech Sobria · Doble Puente</option>
+          <option value="retro_continua">2A. Retro Futura · Corte Continuo</option>
+          <option value="retro_doble_puente">2B. Retro Futura · Doble Puente</option>
+        </select>
+        <div id="stFontDesc" style="font-size:11px; color:var(--muted);"></div>
+      </div>
+
+      <div class="section">
+        <p class="section-title">2. Texto del Esténcil</p>
+        <textarea id="stTextInput" rows="3" placeholder="MODULO-A08 / 400V">MODULO-A08 / 400V</textarea>
+        <div style="font-size:11px; color:var(--muted);">Soporta varias líneas · Caracteres: A-Z 0-9 - . / : +</div>
+      </div>
+
+      <div class="section">
+        <p class="section-title">3. Dimensiones y Puentes</p>
+        <div>
+          <label style="font-size:12px; color:var(--muted);">Preset de material</label>
+          <select id="stPresetSelect">
+            <option value="masking">Masking Tape 1 7/8" (alto placa 47.6 mm)</option>
+            <option value="compact">Etiqueta compacta (H = 16 mm)</option>
+            <option value="large">Señalización grande (H = 36 mm)</option>
+          </select>
+        </div>
+        <div>
+          <div class="row">
+            <label for="stHeightMm">Altura de letra (H)</label>
+            <span id="stHeightVal" class="val">24 mm</span>
+          </div>
+          <input id="stHeightMm" type="range" min="12" max="60" step="1" value="24" />
+        </div>
+        <div>
+          <div class="row">
+            <label for="stBridgePct">Ancho de puente</label>
+            <span id="stBridgeVal" class="val">15% (2.4 mm)</span>
+          </div>
+          <input id="stBridgePct" type="range" min="12" max="20" step="1" value="15" />
+        </div>
+        <div class="grid-2">
+          <div>
+            <label style="font-size:12px; color:var(--muted);">Margen X (mm)</label>
+            <input id="stMarginX" type="number" min="0" max="50" step="0.5" value="16" />
+          </div>
+          <div>
+            <label style="font-size:12px; color:var(--muted);">Margen Y (mm)</label>
+            <input id="stMarginY" type="number" min="0" max="50" step="0.2" value="11.8" />
+          </div>
+        </div>
+        <div>
+          <div class="row">
+            <label for="stTracking">Espaciado (tracking)</label>
+            <span id="stTrackingVal" class="val">0.24</span>
+          </div>
+          <input id="stTracking" type="range" min="0.12" max="0.45" step="0.02" value="0.24" />
+        </div>
+        <label class="row" style="justify-content:flex-start; cursor:pointer;">
+          <input id="stIncludeFrame" type="checkbox" checked /> Marco exterior redondeado
+        </label>
+        <label class="row" style="justify-content:flex-start; cursor:pointer;">
+          <input id="stIncludeHoles" type="checkbox" checked /> Perforaciones laterales de sujeción
+        </label>
+        <label class="row" style="justify-content:flex-start; cursor:pointer;">
+          <input id="stIncludePen" type="checkbox" /> Etiqueta técnica en plumón (#2980B9)
+        </label>
+        <button id="stGenerateBtn" class="primary" type="button">Actualizar Vista Previa</button>
+        <button id="stDownloadBtn" class="success" type="button" disabled>Descargar SVG 1:1</button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="toolbar">
+        <div id="stMetrics" style="font-size:12px; color:var(--text); font-weight:500;"></div>
+        <div style="font-size:12px; color:var(--muted);">Curvas Bézier G1/C1 · 0 esquinas vivas · 0 islas flotantes</div>
+      </div>
+      <div class="canvas-area">
+        <div id="stPreviewBox" class="preview-box">
+          <div style="color:var(--muted); font-size:14px;">Generando vista previa...</div>
+        </div>
+      </div>
+      <div class="cricut-steps">
+        <strong>Cricut Maker (1:1):</strong>
+        <span>1. Insertar SVG en Design Space</span>
+        <span>2. Si incluiste etiqueta <span style="color:#58a6ff;">#2980B9</span>: Desagrupar → cambiar a Pluma → Adjuntar</span>
+        <span>3. Si es solo corte <span style="color:#ff7b72;">#E74C3C</span>: seleccionar todo y pulsar <strong>Adjuntar (Attach)</strong></span>
       </div>
     </main>
   </div>
@@ -772,6 +893,137 @@
     }
 
     renderTabs();
+
+    // =========================================================================
+    // Modo 2: Generador de Texto Stencil (4 Tipografías G1/C1)
+    // =========================================================================
+    const stState = {
+      catalog: [],
+      lastResult: null,
+      debounceTimer: null,
+    };
+
+    const modeImageBtn = document.getElementById("modeImageBtn");
+    const modeTextBtn = document.getElementById("modeTextBtn");
+    const imageWorkspace = document.getElementById("imageWorkspace");
+    const textWorkspace = document.getElementById("textWorkspace");
+    const downloadZipBtnEl = document.getElementById("downloadZipBtn");
+
+    function setAppMode(mode) {
+      const isText = mode === "text";
+      modeImageBtn.classList.toggle("active", !isText);
+      modeTextBtn.classList.toggle("active", isText);
+      imageWorkspace.style.display = isText ? "none" : "grid";
+      textWorkspace.style.display = isText ? "grid" : "none";
+      downloadZipBtnEl.style.display = isText ? "none" : "inline-block";
+      if (isText && !stState.lastResult) {
+        loadStencilFontCatalog().then(generateStencilText);
+      }
+    }
+
+    modeImageBtn.addEventListener("click", () => setAppMode("image"));
+    modeTextBtn.addEventListener("click", () => setAppMode("text"));
+
+    async function loadStencilFontCatalog() {
+      if (stState.catalog.length > 0) return;
+      try {
+        const res = await fetch("/api/stencil-fonts");
+        const data = await res.json();
+        stState.catalog = data.fonts || [];
+        updateFontDesc();
+      } catch (_) {}
+    }
+
+    function updateFontDesc() {
+      const fid = document.getElementById("stFontSelect").value;
+      const meta = stState.catalog.find((f) => f.id === fid);
+      document.getElementById("stFontDesc").textContent = meta ? `${meta.base} — ${meta.description}` : "";
+    }
+
+    function updateStencilReadouts() {
+      const h = parseFloat(document.getElementById("stHeightMm").value);
+      const bp = parseFloat(document.getElementById("stBridgePct").value);
+      const tr = parseFloat(document.getElementById("stTracking").value);
+      const bwMm = ((bp / 100) * 0.6667 * h).toFixed(2);
+      document.getElementById("stHeightVal").textContent = `${h} mm`;
+      document.getElementById("stBridgeVal").textContent = `${bp}% (${bwMm} mm)`;
+      document.getElementById("stTrackingVal").textContent = tr.toFixed(2);
+    }
+
+    async function generateStencilText() {
+      updateFontDesc();
+      updateStencilReadouts();
+      const fd = new FormData();
+      fd.append("text", document.getElementById("stTextInput").value || "STENCIL-08");
+      fd.append("font_id", document.getElementById("stFontSelect").value);
+      fd.append("height_mm", document.getElementById("stHeightMm").value);
+      fd.append("bridge_pct", document.getElementById("stBridgePct").value);
+      fd.append("tracking", document.getElementById("stTracking").value);
+      fd.append("margin_x_mm", document.getElementById("stMarginX").value);
+      fd.append("margin_y_mm", document.getElementById("stMarginY").value);
+      fd.append("include_frame", document.getElementById("stIncludeFrame").checked ? "true" : "false");
+      fd.append("include_holes", document.getElementById("stIncludeHoles").checked ? "true" : "false");
+      fd.append("include_pen_label", document.getElementById("stIncludePen").checked ? "true" : "false");
+
+      try {
+        const res = await fetch("/api/stencil-text", { method: "POST", body: fd });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        stState.lastResult = data;
+
+        document.getElementById("stMetrics").textContent =
+          `${data.font_name} · Placa: ${data.total_w_mm} × ${data.total_h_mm} mm · Puente: ${data.bridge_width_mm} mm · ${data.cut_paths} cortes (M...Z)`;
+        const box = document.getElementById("stPreviewBox");
+        box.innerHTML = data.svg;
+        document.getElementById("stDownloadBtn").disabled = false;
+      } catch (err) {
+        document.getElementById("stPreviewBox").innerHTML =
+          `<div style="color:#ff7b72;">Error al generar SVG: ${err.message}</div>`;
+      }
+    }
+
+    function scheduleStencilText() {
+      updateStencilReadouts();
+      clearTimeout(stState.debounceTimer);
+      stState.debounceTimer = setTimeout(generateStencilText, 180);
+    }
+
+    document.getElementById("stPresetSelect").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v === "masking") {
+        document.getElementById("stHeightMm").value = "24";
+        document.getElementById("stMarginX").value = "16";
+        document.getElementById("stMarginY").value = "11.8";
+      } else if (v === "compact") {
+        document.getElementById("stHeightMm").value = "16";
+        document.getElementById("stMarginX").value = "12";
+        document.getElementById("stMarginY").value = "8";
+      } else if (v === "large") {
+        document.getElementById("stHeightMm").value = "36";
+        document.getElementById("stMarginX").value = "20";
+        document.getElementById("stMarginY").value = "14";
+      }
+      scheduleStencilText();
+    });
+
+    ["stFontSelect", "stTextInput", "stHeightMm", "stBridgePct", "stTracking",
+     "stMarginX", "stMarginY", "stIncludeFrame", "stIncludeHoles", "stIncludePen"
+    ].forEach((id) => {
+      document.getElementById(id).addEventListener("input", scheduleStencilText);
+      document.getElementById(id).addEventListener("change", scheduleStencilText);
+    });
+
+    document.getElementById("stGenerateBtn").addEventListener("click", generateStencilText);
+    document.getElementById("stDownloadBtn").addEventListener("click", () => {
+      if (!stState.lastResult) return;
+      const blob = new Blob([stState.lastResult.svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = stState.lastResult.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
   </script>
 </body>
 </html>

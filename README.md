@@ -10,6 +10,7 @@ Generador web interactivo de esténciles multicapa para pintura en spray, optimi
   - **Recorte exacto (*Knockout*):** Cada capa contiene únicamente los contornos de su color.
 - **Detección automática de islas y puentes (*Stencil Bridges*):** Detecta piezas desconectadas del marco exterior y genera puentes configurables (en mm) para que el esténcil se mantenga en una sola pieza física.
 - **Vectorización suave (Curvas Bézier cúbicas):** Filtrado de ruido por área mínima ($\text{mm}^2$) y suavizado Catmull-Rom para un corte fluido sin vibración de cuchilla.
+- **Tipografías Stencil integradas (4 versiones G1/C1):** Generador de texto esténcil listo para corte en Cricut Maker basado en `TUBULAR-TECH SOBRIA` y `TUBULAR-RETRO FUTURA` en versiones **Corte Continuo (1 puente reforzado)** y **Doble Puente Industrial (máxima rigidez para spray)**, incluyendo preset para masking tape de 1 7/8" (`47.6 mm`).
 - **Reglas estrictas de Cricut Design Space:**
   - Escala real 1:1 a 72 DPI (`PT_PER_MM = 72.0 / 25.4`) sin sufijos de unidad en `width`, `height` y `viewBox`.
   - Geometría 100% en `<path d="...">` absolutos, sin `transform` ni primitivas.

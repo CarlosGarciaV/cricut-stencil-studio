@@ -17,6 +17,11 @@ from shapely.ops import unary_union
 
 from backend.cricut_svg import build_cricut_stencil_svg, geometry_to_subpaths_pt
 from backend.hershey_font import PT_PER_MM
+from backend.stencil_fonts import (
+    STENCIL_FONT_CATALOG,
+    SUPPORTED_CHARS,
+    build_text_stencil_svg,
+)
 from backend.vectorizer import (
     build_rounded_frame_polygon,
     detect_and_bridge_islands,
@@ -303,3 +308,46 @@ async def download_zip(job_id: str):
         media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename=estenciles_cricut_{job_id}.zip"},
     )
+
+
+@app.get("/api/stencil-fonts")
+async def list_stencil_fonts():
+    return JSONResponse({
+        "fonts": STENCIL_FONT_CATALOG,
+        "supported_chars": SUPPORTED_CHARS,
+    })
+
+
+@app.post("/api/stencil-text")
+async def generate_stencil_text_endpoint(
+    text: str = Form("MODULO-A08 / 400V"),
+    font_id: str = Form("tech_continua"),
+    height_mm: float = Form(24.0),
+    bridge_pct: float = Form(15.0),
+    tracking: float = Form(0.24),
+    line_spacing: float = Form(0.45),
+    margin_x_mm: float = Form(16.0),
+    margin_y_mm: float = Form(11.8),
+    include_frame: bool = Form(True),
+    include_holes: bool = Form(True),
+    include_pen_label: bool = Form(False),
+):
+    try:
+        result = build_text_stencil_svg(
+            text=text,
+            font_id=font_id,
+            height_mm=height_mm,
+            bwx=bridge_pct / 100.0,
+            tracking=tracking,
+            line_spacing=line_spacing,
+            margin_x_mm=margin_x_mm,
+            margin_y_mm=margin_y_mm,
+            include_frame=include_frame,
+            include_holes=include_holes,
+            include_pen_label=include_pen_label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return JSONResponse(result)
+

@@ -183,3 +183,46 @@ def test_presimplified_sample_jpg():
     # Debe detectar una paleta limpia (entre 4 y 10 colores) sin explotar por compresión JPG
     assert 4 <= len(data["palette"]) <= 10
 
+
+def test_stencil_fonts_catalog_and_svg_generation():
+    cat_res = client.get("/api/stencil-fonts")
+    assert cat_res.status_code == 200
+    cat_data = cat_res.json()
+    font_ids = [f["id"] for f in cat_data["fonts"]]
+    assert font_ids == [
+        "tech_continua",
+        "tech_doble_puente",
+        "retro_continua",
+        "retro_doble_puente",
+    ]
+
+    for fid in font_ids:
+        res = client.post(
+            "/api/stencil-text",
+            data={
+                "text": "ABDOPQR 0689\nMODULO-A08",
+                "font_id": fid,
+                "height_mm": "24",
+                "bridge_pct": "15",
+                "margin_x_mm": "16",
+                "margin_y_mm": "11.8",
+                "include_frame": "true",
+                "include_holes": "true",
+                "include_pen_label": "true",
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["cut_paths"] > 10
+        assert abs(data["bridge_width_mm"] - 2.4) < 0.05
+        _assert_cricut_svg_compliant(
+            data["svg"],
+            expected_w_mm=data["total_w_mm"],
+            expected_h_mm=data["total_h_mm"],
+        )
+        root = ET.fromstring(data["svg"])
+        for elem in root.iter():
+            if elem.tag.endswith("path") and elem.attrib.get("fill") == "#E74C3C":
+                assert elem.attrib["d"].strip().endswith("Z"), f"Corte abierto en {fid}"
+
+
